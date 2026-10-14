@@ -117,7 +117,7 @@
     <section class="panel" aria-labelledby="models-heading">
       <div class="panel-head"><h2 id="models-heading">模型 Token 占比</h2><span id="model-count" class="muted">— 个模型</span></div>
       <p id="model-note" class="chart-note">按所选账号和时间区间统计，占比 = 模型 Token 数 ÷ 区间总 Token 数。</p>
-      <div class="table-wrap"><table class="model-table"><thead><tr><th scope="col">Model ID</th><th scope="col">Token 数（精确值）</th><th scope="col">占总量</th></tr></thead><tbody id="model-rows"><tr><td colspan="3" class="model-message">正在加载…</td></tr></tbody></table></div>
+      <div class="table-wrap"><table class="model-table"><thead><tr><th scope="col">Model ID</th><th scope="col">Token 数</th><th scope="col">占总量</th></tr></thead><tbody id="model-rows"><tr><td colspan="3" class="model-message">正在加载…</td></tr></tbody></table></div>
     </section>
     <section class="panel" aria-labelledby="table-heading">
       <div class="panel-head"><h2 id="table-heading">每日明细</h2><span id="requests-total" class="muted">— 次请求</span></div>
@@ -467,8 +467,8 @@
         nameCell.textContent = model
         const tokenCell = document.createElement('td')
         tokenCell.className = 'model-tokens'
-        tokenCell.textContent = number.format(item.tokens)
-        tokenCell.title = compact(item.tokens) + ' Token'
+        tokenCell.textContent = compact(item.tokens)
+        tokenCell.title = `${number.format(item.tokens)} Token`
         const shareCell = document.createElement('td')
         shareCell.className = 'model-share'
         const percent = document.createElement('span')

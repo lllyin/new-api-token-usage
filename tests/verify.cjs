@@ -82,7 +82,8 @@ const aliceData = [{ model_name: modelIds[0], created_at: stamp('2026-10-13T12:0
   assert.equal(requests.at(-1).end - requests.at(-1).start, 7 * 86400)
   assert.equal(await page.locator('#model-count').innerText(), '3 个模型')
   assert.deepEqual(await page.locator('.model-name').allTextContents(), [modelIds[0], modelIds[1], modelIds[2]])
-  assert.deepEqual(await page.locator('.model-tokens').allTextContents(), ['350,000,000', '200,000,000', '200,000,000'])
+  assert.deepEqual(await page.locator('.model-tokens').allTextContents(), ['3.50 亿', '2.00 亿', '2.00 亿'])
+  assert.deepEqual(await page.locator('.model-tokens').evaluateAll(cells => cells.map(cell => cell.title)), ['350,000,000 Token', '200,000,000 Token', '200,000,000 Token'])
   assert.deepEqual(await page.locator('.model-percent').allTextContents(), ['46.67%', '26.67%', '26.67%'])
   await page.screenshot({ path: path.join(artifactDir, 'token-usage-desktop.png'), fullPage: true })
 
@@ -94,7 +95,7 @@ const aliceData = [{ model_name: modelIds[0], created_at: stamp('2026-10-13T12:0
   assert.equal(await page.locator('#week').innerText(), '6.50 亿')
   assert.equal(await page.locator('#rows tr').count(), 7)
   assert.equal(requests.at(-1).start, stamp('2026-10-07T00:00:00+08:00'))
-  assert.equal(await page.locator('.model-tokens').first().innerText(), '250,000,000')
+  assert.equal(await page.locator('.model-tokens').first().innerText(), '2.50 亿')
   assert.equal(await page.locator('.model-percent').first().innerText(), '38.46%')
   for (const days of [1, 14, 29]) {
     await page.locator('#range').selectOption(String(days)); await ready()
@@ -119,7 +120,8 @@ const aliceData = [{ model_name: modelIds[0], created_at: stamp('2026-10-13T12:0
   await page.locator('#scope').selectOption('user:2'); await ready()
   assert.equal(requests.at(-1).username, specialUsername)
   assert.equal(await page.locator('#week').getAttribute('title'), '25,000,000 Token')
-  assert.deepEqual(await page.locator('.model-tokens').allTextContents(), ['24,999,999', '1'])
+  assert.deepEqual(await page.locator('.model-tokens').allTextContents(), ['2500.00 万', '1'])
+  assert.deepEqual(await page.locator('.model-tokens').evaluateAll(cells => cells.map(cell => cell.title)), ['24,999,999 Token', '1 Token'])
   assert.deepEqual(await page.locator('.model-percent').allTextContents(), ['100.00%', '<0.01%'])
   assert.match(await page.locator('#status').innerText(), /Alice（alice\+测试&dev）/)
   users[1] = { ...users[1], username: 'renamed+测试&dev' }

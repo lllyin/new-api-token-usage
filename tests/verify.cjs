@@ -10,6 +10,12 @@ const stamp = text => Date.parse(text) / 1000
 const modelIds = ['gpt-6.1-sol', 'deepseek-v4-flash', 'glm-5.3-flash']
 const globalData = Array.from({ length: 7 }, (_, i) => ({ model_name: modelIds[i % 3], created_at: stamp(`2026-10-${String(i + 6).padStart(2, '0')}T18:00:00+08:00`), token_used: 100_000_000, count: 700 }))
 globalData.push({ model_name: modelIds[0], created_at: stamp('2026-10-13T12:00:00+08:00'), token_used: 50_000_000, count: 332 })
+globalData.push(
+  { model_name: modelIds[0], created_at: stamp('2026-09-01T00:00:00+08:00'), token_used: 10_000_000, count: 10 },
+  { model_name: modelIds[1], created_at: stamp('2026-09-30T23:00:00+08:00'), token_used: 20_000_000, count: 20 },
+  { model_name: modelIds[0], created_at: stamp('2026-08-01T00:00:00+08:00'), token_used: 5_000_000, count: 5 },
+  { model_name: modelIds[1], created_at: stamp('2026-08-31T23:00:00+08:00'), token_used: 7_000_000, count: 7 },
+)
 const specialModel = 'model<id>&"'
 const selfData = [{ model_name: modelIds[0], created_at: stamp('2026-10-07T18:00:00+08:00'), token_used: 3439, count: 10 }, { model_name: specialModel, created_at: stamp('2026-10-13T12:00:00+08:00'), token_used: 51, count: 1 }]
 const key = 'token_usage.preferences.v2'
@@ -89,6 +95,59 @@ const aliceData = [{ model_name: modelIds[0], created_at: stamp('2026-10-13T12:0
   assert.equal(await page.locator('#model-toggle').isVisible(), false)
   assert.deepEqual(await page.locator('.model-percent').allTextContents(), ['46.67%', '26.67%', '26.67%'])
   await page.screenshot({ path: path.join(artifactDir, 'token-usage-desktop.png'), fullPage: true })
+
+  // 自然月与最近时间共存；30/31 天月份分段查询，边界没有重复或遗漏。
+  await page.locator('#time-mode').selectOption('month'); await ready()
+  assert.equal(await page.locator('#range-filter').isVisible(), false)
+  assert.equal(await page.locator('#period-filter').isVisible(), false)
+  assert.equal(await page.locator('#month-filter').isVisible(), true)
+  assert.equal(await page.locator('#month').inputValue(), '2026-10')
+  assert.equal(await page.locator('#period-label').innerText(), '2026 年 10 月 Token')
+  assert.equal(await page.locator('#today-label').innerText(), '最高单日 Token')
+  assert.equal(await page.locator('#rows tr').count(), 13)
+  assert.equal(requests.at(-1).start, stamp('2026-10-01T00:00:00+08:00'))
+  assert.equal(requests.at(-1).end, fixed / 1000)
+  let monthRequestsStart = requests.length
+  await page.locator('#month').fill('2026-09'); await ready()
+  let monthRequests = requests.slice(monthRequestsStart)
+  assert.equal(monthRequests.length, 2)
+  assert.equal(monthRequests[0].start, stamp('2026-09-01T00:00:00+08:00'))
+  assert.equal(monthRequests.at(-1).end, stamp('2026-10-01T00:00:00+08:00') - 1)
+  assert.equal(monthRequests[0].end + 1, monthRequests[1].start)
+  assert.ok(monthRequests.every(request => request.end - request.start <= 29 * 86400))
+  assert.equal(await page.locator('#week').getAttribute('title'), '30,000,000 Token')
+  assert.equal(await page.locator('#today').getAttribute('title'), '20,000,000 Token')
+  assert.equal(await page.locator('#today-detail').innerText(), '高峰日期 2026-09-30')
+  assert.equal(await page.locator('#average').getAttribute('title'), '1,000,000 Token')
+  assert.equal(await page.locator('#rows tr').count(), 30)
+  await page.screenshot({ path: path.join(artifactDir, 'token-usage-month.png'), fullPage: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await page.screenshot({ path: path.join(artifactDir, 'token-usage-month-mobile.png'), fullPage: true })
+  await page.setViewportSize({ width: 1500, height: 1100 })
+  await page.locator('#month').fill('2024-02'); await ready()
+  assert.equal(requests.at(-1).start, stamp('2024-02-01T00:00:00+08:00'))
+  assert.equal(requests.at(-1).end, stamp('2024-03-01T00:00:00+08:00') - 1)
+  assert.equal(await page.locator('#rows tr').count(), 29)
+  monthRequestsStart = requests.length
+  await page.locator('#month').fill('2026-08'); await ready()
+  monthRequests = requests.slice(monthRequestsStart)
+  assert.equal(monthRequests.length, 2)
+  assert.equal(monthRequests[0].start, stamp('2026-08-01T00:00:00+08:00'))
+  assert.equal(monthRequests.at(-1).end, stamp('2026-09-01T00:00:00+08:00') - 1)
+  assert.equal(monthRequests[0].end + 1, monthRequests[1].start)
+  assert.equal(await page.locator('#week').getAttribute('title'), '12,000,000 Token')
+  assert.equal(await page.locator('#rows tr').count(), 31)
+  await page.reload(); await ready()
+  assert.equal(await page.locator('#time-mode').inputValue(), 'month')
+  assert.equal(await page.locator('#month').inputValue(), '2026-08')
+  await page.locator('#time-mode').selectOption('recent'); await ready()
+  assert.equal(await page.locator('#range-filter').isVisible(), true)
+  assert.equal(await page.locator('#period-filter').isVisible(), true)
+  assert.equal(await page.locator('#month-filter').isVisible(), false)
+  assert.equal(await page.locator('#range').inputValue(), '7')
+  assert.equal(await page.locator('#period').inputValue(), 'rolling')
+  assert.equal(await page.locator('#today-label').innerText(), '今日 Token')
 
   // 手动刷新、偏好恢复和自然日边界（浏览器时区与上海不同）。
   const beforeRefresh = requests.length
@@ -192,6 +251,7 @@ const aliceData = [{ model_name: modelIds[0], created_at: stamp('2026-10-13T12:0
   assert.equal(requests.at(-1).path, '/api/data/self')
   assert.equal(await page.locator('#range').inputValue(), '7')
   assert.equal(await page.locator('#period').inputValue(), 'rolling')
+  assert.equal(await page.locator('#time-mode').inputValue(), 'recent')
   await page.setViewportSize({ width: 390, height: 844 })
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await page.screenshot({ path: path.join(artifactDir, 'token-usage-mobile.png'), fullPage: true })
@@ -199,5 +259,5 @@ const aliceData = [{ model_name: modelIds[0], created_at: stamp('2026-10-13T12:0
   assert.equal(userPages.length, userPageCount)
   assert.deepEqual(errors, [])
   await browser.close()
-  console.log('PASS: model totals and shares, sorting, tiny shares, safe model names, account/date filtering, empty and error states, account pagination and persistence, refresh, 401 retry, request race and mobile overflow')
+  console.log('PASS: recent and natural-month filters, 30/31-day query boundaries, token totals and shares, account filtering, empty and error states, pagination, persistence, refresh, 401 retry, request race and mobile overflow')
 })().catch(error => { console.error(error); process.exit(1) })

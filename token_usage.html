@@ -16,8 +16,8 @@
     .filters { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; justify-content: flex-end; padding-top: 6px; }
     .filter { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
     .filter label { font-size: 13px; color: #a1a6b0; }
-    select, button { font: inherit; color: inherit; border: 1px solid #2b303a; background: #15181e; border-radius: 12px; padding: 12px 14px; min-height: 48px; }
-    select { cursor: pointer; max-width: 100%; }
+    select, input[type="month"], button { font: inherit; color: inherit; border: 1px solid #2b303a; background: #15181e; border-radius: 12px; padding: 12px 14px; min-height: 48px; }
+    select, input[type="month"] { cursor: pointer; max-width: 100%; }
     #scope { width: 230px; }
     button { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
     button:hover { background: #232733; border-color: #666eab; }
@@ -64,7 +64,7 @@
     #model-toggle { display: flex; margin: 16px auto 0; min-height: 40px; padding: 8px 20px; color: #bac1ff; font-size: 14px; }
     footer { color: #9297a1; font-size: 13px; line-height: 1.8; }
     @media (max-width: 1100px) { header { flex-direction: column; } .filters { justify-content: flex-start; } }
-    @media (max-width: 600px) { main { padding: 20px 16px; } header { gap: 20px; margin-bottom: 22px; } .filters { width: 100%; gap: 12px 10px; } .filter { flex: 1 1 calc(50% - 10px); } .filter select { width: 100%; } #refresh { flex: 1 1 calc(50% - 10px); } .cards { grid-template-columns: 1fr; gap: 12px; } .card { padding: 22px; } .panel { padding: 22px 16px; } h2 { font-size: 19px; } #total { font-size: 17px; } th { font-size: 12px; } td { font-size: 14px; } th, td { padding: 14px 4px; } }
+    @media (max-width: 600px) { main { padding: 20px 16px; } header { gap: 20px; margin-bottom: 22px; } .filters { width: 100%; gap: 12px 10px; } .filter { flex: 1 1 calc(50% - 10px); } .filter select, .filter input { width: 100%; } #refresh { flex: 1 1 calc(50% - 10px); } .cards { grid-template-columns: 1fr; gap: 12px; } .card { padding: 22px; } .panel { padding: 22px 16px; } h2 { font-size: 19px; } #total { font-size: 17px; } th { font-size: 12px; } td { font-size: 14px; } th, td { padding: 14px 4px; } }
     @media (prefers-reduced-motion: reduce) { button[aria-busy="true"] .refresh-icon { animation: none; } }
   </style>
 </head>
@@ -83,6 +83,13 @@
           </select>
         </div>
         <div class="filter">
+          <label for="time-mode">时间方式</label>
+          <select id="time-mode">
+            <option value="recent">最近时间</option>
+            <option value="month">自然月</option>
+          </select>
+        </div>
+        <div id="range-filter" class="filter">
           <label for="range">时间区间</label>
           <select id="range">
             <option value="1">最近 1 天</option>
@@ -91,12 +98,16 @@
             <option value="29">最近 29 天</option>
           </select>
         </div>
-        <div class="filter">
+        <div id="period-filter" class="filter">
           <label for="period">日期口径</label>
           <select id="period">
             <option value="rolling">滚动时间</option>
             <option value="calendar">自然日（含今天）</option>
           </select>
+        </div>
+        <div id="month-filter" class="filter" hidden>
+          <label for="month">选择月份（上海时间）</label>
+          <input id="month" type="month" min="1970-02" required>
         </div>
         <button id="refresh" type="button" aria-busy="false">
           <svg class="refresh-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 17.9 17"/></svg>
@@ -107,7 +118,7 @@
     <p id="status" class="status" role="status" aria-live="polite">正在加载…</p>
     <p id="error" class="error" role="alert"></p>
     <section class="cards" aria-label="Token 用量概览">
-      <div class="card"><p class="card-label">今日 Token</p><div id="today" class="card-value">—</div><span id="today-detail" class="card-detail">上海时间 00:00 至今</span></div>
+      <div class="card"><p id="today-label" class="card-label">今日 Token</p><div id="today" class="card-value">—</div><span id="today-detail" class="card-detail">上海时间 00:00 至今</span></div>
       <div class="card"><p id="period-label" class="card-label">最近 7 天 Token</p><div id="week" class="card-value">—</div><span id="period-detail" class="card-detail">所选区间总量</span></div>
       <div class="card"><p class="card-label">日均 Token</p><div id="average" class="card-value">—</div><span id="average-detail" class="card-detail">区间总量 ÷ 7 天</span></div>
     </section>
@@ -136,6 +147,7 @@
     const SHANGHAI_OFFSET = 8 * 3600
     const STORAGE_KEY = 'token_usage.preferences.v2'
     const VALID_DAYS = [1, 7, 14, 29]
+    const MONTH_PATTERN = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/
     const number = new Intl.NumberFormat('zh-CN')
     const dateFormatter = new Intl.DateTimeFormat('en-CA', {
       timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -162,22 +174,38 @@
     function readPreferences() {
       try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}
+        const currentMonth = dayKey(Math.floor(Date.now() / 1000)).slice(0, 7)
         return {
+          mode: saved.mode === 'month' ? 'month' : 'recent',
+          month: MONTH_PATTERN.test(saved.month) && saved.month >= '1970-02' && saved.month <= currentMonth ? saved.month : currentMonth,
           days: VALID_DAYS.includes(Number(saved.days)) ? Number(saved.days) : 7,
           period: saved.period === 'calendar' ? 'calendar' : 'rolling',
           // 兼容旧版 self 偏好；具体账号用 ID 保存，用户名改动后仍可恢复。
           scope: ['self', 'all'].includes(saved.scope) || /^user:[1-9]\d*$/.test(saved.scope) ? saved.scope : 'auto',
         }
       } catch {
-        return { days: 7, period: 'rolling', scope: 'auto' }
+        return { mode: 'recent', month: dayKey(Math.floor(Date.now() / 1000)).slice(0, 7), days: 7, period: 'rolling', scope: 'auto' }
       }
     }
 
     const preferences = readPreferences()
+    byId('time-mode').value = preferences.mode
+    byId('month').value = preferences.month
     byId('range').value = String(preferences.days)
     byId('period').value = preferences.period
+    syncTimeControls()
+
+    function syncTimeControls() {
+      const monthMode = byId('time-mode').value === 'month'
+      byId('range-filter').hidden = monthMode
+      byId('period-filter').hidden = monthMode
+      byId('month-filter').hidden = !monthMode
+      byId('month').max = dayKey(Math.floor(Date.now() / 1000)).slice(0, 7)
+    }
 
     function savePreferences() {
+      preferences.mode = byId('time-mode').value
+      preferences.month = byId('month').value
       preferences.days = Number(byId('range').value)
       preferences.period = byId('period').value
       if (byId('scope').value !== 'auto') preferences.scope = byId('scope').value
@@ -367,7 +395,20 @@
       const start = period === 'rolling'
         ? now - days * DAY_SECONDS
         : startOfShanghaiDay(now) - (days - 1) * DAY_SECONDS
-      return { start, end: now, days, period }
+      return { start, end: now, days, period, mode: 'recent', label: `最近 ${days} 天` }
+    }
+
+    function makeMonthRange(month, now = Math.floor(Date.now() / 1000)) {
+      const currentMonth = dayKey(now).slice(0, 7)
+      if (!MONTH_PATTERN.test(month) || month < '1970-02' || month > currentMonth) throw new Error('请选择有效且不晚于当前月份的自然月')
+      const year = Number(month.slice(0, 4))
+      const monthIndex = Number(month.slice(5)) - 1
+      const start = Date.UTC(year, monthIndex, 1) / 1000 - SHANGHAI_OFFSET
+      const nextStart = Date.UTC(year, monthIndex + 1, 1) / 1000 - SHANGHAI_OFFSET
+      const current = month === currentMonth
+      const end = current ? now : nextStart - 1
+      const days = current ? Number(dayKey(now).slice(8)) : (nextStart - start) / DAY_SECONDS
+      return { start, end, days, period: 'calendar', mode: 'month', current, label: `${year} 年 ${monthIndex + 1} 月` }
     }
 
     function aggregate(raw, range) {
@@ -410,7 +451,7 @@
     function drawChart(data, total) {
       const svg = byId('chart')
       svg.replaceChildren()
-      svg.setAttribute('aria-label', `每日 Token 使用量，合计 ${number.format(total)} 个 Token；精确值见下方明细表`)
+      svg.setAttribute('aria-label', `每日 Token 使用量，合计 ${number.format(total)} 个 Token；悬浮柱状图或明细 Token 数可查看精确值`)
       const width = Math.min(1000, Math.max(320, svg.clientWidth)), height = 360
       svg.setAttribute('viewBox', `0 0 ${width} ${height}`)
       const padding = { top: 20, right: 20, bottom: 50, left: 86 }
@@ -457,7 +498,7 @@
 
     function renderModels(models, total, range, scope) {
       byId('model-count').textContent = `${number.format(models.length)} 个模型`
-      byId('model-note').textContent = `${scopeLabel(scope)} · 最近 ${range.days} 天 · 按 Token 数从高到低排列。默认展示累计覆盖至少 80% Token 的模型；占比 = 模型 Token 数 ÷ 所选区间总 Token 数，百分比四舍五入可能导致合计不等于 100%。`
+      byId('model-note').textContent = `${scopeLabel(scope)} · ${range.label} · 按 Token 数从高到低排列。默认展示累计覆盖至少 80% Token 的模型；占比 = 模型 Token 数 ÷ 所选区间总 Token 数，百分比四舍五入可能导致合计不等于 100%。`
       if (!models.length) {
         setModelMessage('此区间暂无模型用量')
         return
@@ -521,18 +562,26 @@
       const total = data.reduce((sum, item) => sum + item.tokens, 0)
       const requests = data.reduce((sum, item) => sum + item.requests, 0)
       const today = data.find(item => item.day === dayKey(range.end))?.tokens ?? 0
+      const peak = data.reduce((best, item) => item.tokens > best.tokens ? item : best, { day: '', tokens: 0 })
       const average = Math.round(total / range.days)
-      setMetric('today', today)
+      const monthMode = range.mode === 'month'
+      setMetric('today', monthMode ? peak.tokens : today)
       setMetric('week', total)
       setMetric('average', average)
-      byId('period-label').textContent = `最近 ${range.days} 天 Token`
-      byId('period-detail').textContent = `${scopeLabel(scope)} · ${range.period === 'rolling' ? `${range.days * 24} 小时` : `${range.days} 个自然日（含今天）`}`
-      byId('average-detail').textContent = `区间总量 ÷ ${range.days} 天${range.period === 'calendar' ? '（今天尚未结束）' : ''}`
+      byId('today-label').textContent = monthMode ? '最高单日 Token' : '今日 Token'
+      byId('today-detail').textContent = monthMode ? (peak.day ? `高峰日期 ${peak.day}` : '此月暂无用量') : '上海时间 00:00 至今'
+      byId('period-label').textContent = `${range.label} Token`
+      byId('period-detail').textContent = monthMode
+        ? `${scopeLabel(scope)} · ${range.days} 个自然日${range.current ? '（含今天）' : ''}`
+        : `${scopeLabel(scope)} · ${range.period === 'rolling' ? `${range.days * 24} 小时` : `${range.days} 个自然日（含今天）`}`
+      byId('average-detail').textContent = monthMode
+        ? `月内总量 ÷ ${range.days} 天${range.current ? '（含今天）' : ''}`
+        : `区间总量 ÷ ${range.days} 天${range.period === 'calendar' ? '（今天尚未结束）' : ''}`
       byId('total').textContent = `总计 ${compact(total)}`
       byId('total').title = `${number.format(total)} Token`
       byId('requests-total').textContent = `${number.format(requests)} 次请求`
       const span = `${timeFormatter.format(new Date(range.start * 1000))} — ${timeFormatter.format(new Date(range.end * 1000))}`
-      byId('chart-note').textContent = `${span}。单位：Token（输入 + 输出），1 万 = 10,000，1 亿 = 100,000,000。${range.period === 'rolling' ? '滚动区间首尾日期可能不是完整一天。' : '今天为截至当前的用量。'}`
+      byId('chart-note').textContent = `${span}。单位：Token（输入 + 输出），1 万 = 10,000，1 亿 = 100,000,000。${monthMode ? (range.current ? '本月统计截至当前时刻。' : '完整自然月。') : range.period === 'rolling' ? '滚动区间首尾日期可能不是完整一天。' : '今天为截至当前的用量。'}`
       lastChart = { data, total }
       drawChart(data, total)
       renderModels(models, total, range, scope)
@@ -557,6 +606,8 @@
       byId('total').textContent = '总计 —'
       byId('total').removeAttribute('title')
       byId('requests-total').textContent = '— 次请求'
+      byId('today-label').textContent = byId('time-mode').value === 'month' ? '最高单日 Token' : '今日 Token'
+      byId('today-detail').textContent = '正在加载…'
       byId('chart').replaceChildren()
       byId('chart').setAttribute('aria-label', '用量数据尚未加载')
       byId('rows').replaceChildren()
@@ -572,6 +623,8 @@
       activeController = controller
       const days = Number(byId('range').value)
       const period = byId('period').value
+      const mode = byId('time-mode').value
+      const month = byId('month').value
       byId('error').textContent = ''
       byId('status').textContent = '正在加载…'
       byId('refresh').disabled = true
@@ -585,20 +638,31 @@
         await loadAccounts(refreshAccounts)
         if (sequence !== loadSequence) return
         const scope = byId('scope').value
-        const range = makeRange(days, period)
-        const params = new URLSearchParams({ start_timestamp: range.start, end_timestamp: range.end, default_time: 'hour' })
+        const range = mode === 'month' ? makeMonthRange(month) : makeRange(days, period)
+        const baseParams = new URLSearchParams({ default_time: 'hour' })
         const admin = Number(currentUser.role) >= 10
         if (scope !== 'all') {
           const user = accounts.get(scope)
           if (!user) throw new Error('选择的账号不存在，请刷新账号列表后重试')
           // 管理员接口用用户名精确筛选；URLSearchParams 负责编码特殊字符。
-          if (admin) params.set('username', user.username)
+          if (admin) baseParams.set('username', user.username)
         }
         const endpoint = admin ? '/api/data/' : '/api/data/self'
-        const response = await apiFetch(`${endpoint}?${params}`, { signal: controller.signal })
-        const payload = await readPayload(response)
-        if (sequence !== loadSequence) return
-        render(aggregate(payload.data ?? [], range), range, scope)
+        const rows = []
+        for (let chunkStart = range.start; chunkStart <= range.end;) {
+          const chunkEnd = Math.min(chunkStart + 29 * DAY_SECONDS, range.end)
+          const params = new URLSearchParams(baseParams)
+          params.set('start_timestamp', chunkStart)
+          params.set('end_timestamp', chunkEnd)
+          const response = await apiFetch(`${endpoint}?${params}`, { signal: controller.signal })
+          const payload = await readPayload(response)
+          if (sequence !== loadSequence) return
+          const data = payload.data ?? []
+          if (!Array.isArray(data)) throw new Error('统计接口 data 不是数组，无法汇总 Token')
+          rows.push(...data)
+          chunkStart = chunkEnd + 1
+        }
+        render(aggregate(rows, range), range, scope)
       } catch (error) {
         if (sequence !== loadSequence || error.name === 'AbortError') return
         byId('error').textContent = `加载失败：${error.message}`
@@ -614,7 +678,9 @@
       }
     }
 
-    for (const id of ['range', 'period', 'scope']) {
+    byId('time-mode').addEventListener('change', () => { syncTimeControls(); savePreferences(); load() })
+    byId('month').addEventListener('focus', syncTimeControls)
+    for (const id of ['range', 'period', 'month', 'scope']) {
       byId(id).addEventListener('change', () => { accountNotice = ''; savePreferences(); load() })
     }
     byId('refresh').addEventListener('click', () => load({ refreshAccounts: true }))

@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Token Usage · New API</title>
+  <style>
+    :root { color-scheme: dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #0b0e11; color: #f2f3f6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1600px; margin: auto; padding: 32px; }
+    header { display: flex; align-items: flex-start; justify-content: space-between; gap: 28px; margin-bottom: 32px; }
+    h1 { margin: 0 0 12px; font-size: clamp(32px, 4vw, 48px); letter-spacing: -1px; }
+    .subtitle, .muted { color: #9297a1; }
+    .subtitle { margin: 0; font-size: 18px; line-height: 1.6; }
+    .filters { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; justify-content: flex-end; padding-top: 6px; }
+    .filter { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .filter label { font-size: 13px; color: #a1a6b0; }
+    select, button { font: inherit; color: inherit; border: 1px solid #2b303a; background: #15181e; border-radius: 12px; padding: 12px 14px; min-height: 48px; }
+    select { cursor: pointer; max-width: 100%; }
+    #scope { width: 230px; }
+    button { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+    button:hover { background: #232733; border-color: #666eab; }
+    button:disabled, select:disabled { opacity: .6; cursor: wait; }
+    :focus-visible { outline: 3px solid #a6adff; outline-offset: 3px; }
+    .refresh-icon { width: 18px; height: 18px; }
+    button[aria-busy="true"] .refresh-icon { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .status { min-height: 24px; margin: 0 0 16px; font-size: 14px; line-height: 1.6; color: #a1a6b0; }
+    .error { white-space: pre-wrap; color: #ffb1b1; background: #321c23; border: 1px solid #71353e; border-radius: 12px; padding: 14px 18px; margin: 0 0 20px; }
+    .error:empty { display: none; }
+    .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-bottom: 28px; }
+    .card, .panel { background: #15181e; border: 1px solid #292e38; border-radius: 22px; }
+    .card { padding: 28px 30px; }
+    .card-label { color: #a1a6b0; font-size: 18px; margin: 0 0 16px; }
+    .card-value { font-size: clamp(30px, 3.5vw, 44px); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+    .card-detail { display: block; min-height: 18px; margin-top: 12px; font-size: 13px; color: #9297a1; }
+    .panel { padding: 28px 30px; margin-bottom: 28px; }
+    .panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+    h2 { font-size: 22px; margin: 0; }
+    #total { font-size: 20px; font-variant-numeric: tabular-nums; }
+    .chart-note { margin: 12px 0 8px; color: #9297a1; font-size: 13px; line-height: 1.6; }
+    #chart { display: block; width: 100%; height: auto; margin-top: 20px; }
+    .grid-line { stroke: #2a2f38; stroke-width: 1; }
+    .axis-text { fill: #a1a6b0; font-size: 12px; }
+    .bar { fill: #808bff; }
+    .bar:hover { fill: #a6adff; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; font-variant-numeric: tabular-nums; }
+    th, td { padding: 16px 8px; text-align: right; border-bottom: 1px solid #292e38; white-space: nowrap; }
+    th { font-weight: 500; color: #a1a6b0; }
+    th:first-child, td:first-child { text-align: left; }
+    tbody tr:last-child td { border-bottom: 0; }
+    .model-table { table-layout: fixed; }
+    .model-table th:first-child { width: 44%; }
+    .model-table th:nth-child(2) { width: 34%; }
+    .model-table th:nth-child(3) { width: 22%; }
+    .model-name { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; white-space: normal; overflow-wrap: anywhere; }
+    .model-share { color: #bac1ff; }
+    .share-track { height: 6px; border-radius: 6px; background: #292e38; margin-top: 8px; overflow: hidden; }
+    .share-fill { height: 100%; border-radius: inherit; background: #808bff; }
+    .model-message { text-align: center !important; color: #9297a1; white-space: normal; }
+    footer { color: #9297a1; font-size: 13px; line-height: 1.8; }
+    @media (max-width: 1100px) { header { flex-direction: column; } .filters { justify-content: flex-start; } }
+    @media (max-width: 600px) { main { padding: 20px 16px; } header { gap: 20px; margin-bottom: 22px; } .filters { width: 100%; gap: 12px 10px; } .filter { flex: 1 1 calc(50% - 10px); } .filter select { width: 100%; } #refresh { flex: 1 1 calc(50% - 10px); } .cards { grid-template-columns: 1fr; gap: 12px; } .card { padding: 22px; } .panel { padding: 22px 16px; } h2 { font-size: 19px; } #total { font-size: 17px; } th { font-size: 12px; } td { font-size: 14px; } th, td { padding: 14px 4px; } }
+    @media (prefers-reduced-motion: reduce) { button[aria-busy="true"] .refresh-icon { animation: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>Token Usage</h1>
+        <p class="subtitle">New API Token 使用量 · Asia/Shanghai</p>
+      </div>
+      <div class="filters" aria-label="用量筛选">
+        <div class="filter">
+          <label for="scope">统计范围</label>
+          <select id="scope" disabled>
+            <option value="auto">正在加载账号…</option>
+          </select>
+        </div>
+        <div class="filter">
+          <label for="range">时间区间</label>
+          <select id="range">
+            <option value="1">最近 1 天</option>
+            <option value="7" selected>最近 7 天</option>
+            <option value="14">最近 14 天</option>
+            <option value="29">最近 29 天</option>
+          </select>
+        </div>
+        <div class="filter">
+          <label for="period">日期口径</label>
+          <select id="period">
+            <option value="rolling">滚动时间</option>
+            <option value="calendar">自然日（含今天）</option>
+          </select>
+        </div>
+        <button id="refresh" type="button" aria-busy="false">
+          <svg class="refresh-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 17.9 17"/></svg>
+          <span id="refresh-label">刷新数据</span>
+        </button>
+      </div>
+    </header>
+    <p id="status" class="status" role="status" aria-live="polite">正在加载…</p>
+    <p id="error" class="error" role="alert"></p>
+    <section class="cards" aria-label="Token 用量概览">
+      <div class="card"><p class="card-label">今日 Token</p><div id="today" class="card-value">—</div><span id="today-detail" class="card-detail">上海时间 00:00 至今</span></div>
+      <div class="card"><p id="period-label" class="card-label">最近 7 天 Token</p><div id="week" class="card-value">—</div><span id="period-detail" class="card-detail">所选区间总量</span></div>
+      <div class="card"><p class="card-label">日均 Token</p><div id="average" class="card-value">—</div><span id="average-detail" class="card-detail">区间总量 ÷ 7 天</span></div>
+    </section>
+    <section class="panel" aria-labelledby="chart-heading">
+      <div class="panel-head"><h2 id="chart-heading">每日 Token 使用量</h2><span id="total">总计 —</span></div>
+      <p id="chart-note" class="chart-note">单位：Token（输入 + 输出），1 万 = 10,000，1 亿 = 100,000,000。</p>
+      <svg id="chart" viewBox="0 0 1000 360" role="img" aria-label="正在加载每日 Token 用量"></svg>
+    </section>
+    <section class="panel" aria-labelledby="models-heading">
+      <div class="panel-head"><h2 id="models-heading">模型 Token 占比</h2><span id="model-count" class="muted">— 个模型</span></div>
+      <p id="model-note" class="chart-note">按所选账号和时间区间统计，占比 = 模型 Token 数 ÷ 区间总 Token 数。</p>
+      <div class="table-wrap"><table class="model-table"><thead><tr><th scope="col">Model ID</th><th scope="col">Token 数（精确值）</th><th scope="col">占总量</th></tr></thead><tbody id="model-rows"><tr><td colspan="3" class="model-message">正在加载…</td></tr></tbody></table></div>
+    </section>
+    <section class="panel" aria-labelledby="table-heading">
+      <div class="panel-head"><h2 id="table-heading">每日明细</h2><span id="requests-total" class="muted">— 次请求</span></div>
+      <div class="table-wrap"><table><thead><tr><th scope="col">日期（上海时间）</th><th scope="col">Token 数（精确值）</th><th scope="col">请求数</th></tr></thead><tbody id="rows"><tr><td colspan="3">正在加载…</td></tr></tbody></table></div>
+    </section>
+    <footer>Token 统计与 New API 的输入 + 输出口径一致；缓存命中 Token 不会在此额外重复累加。数据更新速度取决于 New API 的统计入库间隔。筛选偏好会保存在当前浏览器。</footer>
+  </main>
+  <script>
+    'use strict'
+
+    const TIME_ZONE = 'Asia/Shanghai'
+    const DAY_SECONDS = 86400
+    const SHANGHAI_OFFSET = 8 * 3600
+    const STORAGE_KEY = 'token_usage.preferences.v2'
+    const VALID_DAYS = [1, 7, 14, 29]
+    const number = new Intl.NumberFormat('zh-CN')
+    const dateFormatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+    })
+    const timeFormatter = new Intl.DateTimeFormat('zh-CN', {
+      timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    })
+    const byId = id => document.getElementById(id)
+    let accessToken = null
+    let accessExpiresAt = 0
+    let refreshPromise = null
+    let currentUser = null
+    let identityPromise = null
+    let accountsPromise = null
+    let accountsLoaded = false
+    let accounts = new Map()
+    let accountNotice = ''
+    let activeController = null
+    let loadSequence = 0
+    let lastChart = null
+
+    // 只保存筛选偏好。登录凭证仅保存在内存，沿用同源 Refresh Cookie。
+    function readPreferences() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}
+        return {
+          days: VALID_DAYS.includes(Number(saved.days)) ? Number(saved.days) : 7,
+          period: saved.period === 'calendar' ? 'calendar' : 'rolling',
+          // 兼容旧版 self 偏好；具体账号用 ID 保存，用户名改动后仍可恢复。
+          scope: ['self', 'all'].includes(saved.scope) || /^user:[1-9]\d*$/.test(saved.scope) ? saved.scope : 'auto',
+        }
+      } catch {
+        return { days: 7, period: 'rolling', scope: 'auto' }
+      }
+    }
+
+    const preferences = readPreferences()
+    byId('range').value = String(preferences.days)
+    byId('period').value = preferences.period
+
+    function savePreferences() {
+      preferences.days = Number(byId('range').value)
+      preferences.period = byId('period').value
+      if (byId('scope').value !== 'auto') preferences.scope = byId('scope').value
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences))
+      } catch {
+        // 浏览器禁用存储时仍然可以正常使用页面。
+      }
+    }
+
+    async function readPayload(response) {
+      let payload
+      try {
+        payload = await response.json()
+      } catch {
+        throw new Error(`接口未返回 JSON（HTTP ${response.status}），请确认页面部署在 New API 同一域名下`)
+      }
+      if (!response.ok || !payload.success) {
+        if (response.status === 401) {
+          throw new Error('登录状态已失效，请先登录 New API 后再刷新页面')
+        }
+        throw new Error(payload.message || `HTTP ${response.status} ${response.statusText}`)
+      }
+      return payload
+    }
+
+    async function refreshAccessToken() {
+      // 并发加载共用一次 refresh，避免重复轮换 Refresh Cookie。
+      if (refreshPromise) return refreshPromise
+      refreshPromise = (async () => {
+        const response = await fetch('/api/user/auth/refresh', {
+          method: 'POST', credentials: 'same-origin', cache: 'no-store',
+          headers: { Accept: 'application/json' },
+        })
+        const payload = await readPayload(response)
+        if (!payload.data?.access_token) throw new Error('没有获取到 Access Token')
+        accessToken = payload.data.access_token
+        accessExpiresAt = Number(payload.data.access_expires_at) || 0
+        if (payload.data.user) currentUser = payload.data.user
+        return accessToken
+      })()
+      try {
+        return await refreshPromise
+      } finally {
+        refreshPromise = null
+      }
+    }
+
+    async function getAccessToken() {
+      const now = Math.floor(Date.now() / 1000)
+      if (accessToken && (!accessExpiresAt || now < accessExpiresAt - 30)) return accessToken
+      return refreshAccessToken()
+    }
+
+    async function apiFetch(url, options = {}, retry = true) {
+      const token = await getAccessToken()
+      const response = await fetch(url, {
+        ...options, credentials: 'same-origin', cache: 'no-store',
+        headers: { Accept: 'application/json', ...(options.headers || {}), Authorization: `Bearer ${token}` },
+      })
+      if (response.status === 401 && retry) {
+        if (accessToken === token) {
+          accessToken = null
+          accessExpiresAt = 0
+        }
+        await getAccessToken()
+        return apiFetch(url, options, false)
+      }
+      return response
+    }
+
+    async function identifyUser() {
+      if (identityPromise) return identityPromise
+      identityPromise = (async () => {
+        await getAccessToken()
+        if (!currentUser) {
+          const payload = await readPayload(await apiFetch('/api/user/self'))
+          currentUser = payload.data
+        }
+        if (!currentUser || !Number.isFinite(Number(currentUser.role))) {
+          throw new Error('无法识别当前账号权限，请重新登录 New API')
+        }
+        return currentUser
+      })()
+      try {
+        return await identityPromise
+      } catch (error) {
+        identityPromise = null
+        throw error
+      }
+    }
+
+    function accountValue(user) {
+      return `user:${user.id}`
+    }
+
+    function accountLabel(user) {
+      return user.display_name && user.display_name !== user.username
+        ? `${user.display_name}（${user.username}）`
+        : user.username
+    }
+
+    async function loadAccounts(force = false) {
+      if (accountsPromise) return accountsPromise
+      if (accountsLoaded && !force) return
+      byId('scope').disabled = true
+      accountsPromise = (async () => {
+        const admin = Number(currentUser.role) >= 10
+        const users = new Map()
+        const addUser = user => {
+          if (!Number.isInteger(Number(user?.id)) || Number(user.id) <= 0 || typeof user.username !== 'string' || !user.username) {
+            throw new Error('账号列表包含无效的 id 或 username，无法按账号查询用量')
+          }
+          // 内存中仅保留构造筛选器所需的账号字段。
+          users.set(accountValue(user), { id: Number(user.id), username: user.username, display_name: user.display_name || '' })
+        }
+        if (admin) {
+          // 官方接口每页最多 100 条，逐页加载，包含没有用量的账号。
+          let loaded = 0
+          for (let page = 1; ; page++) {
+            const params = new URLSearchParams({ p: page, page_size: 100, sort_by: 'id', sort_order: 'asc' })
+            const payload = await readPayload(await apiFetch(`/api/user/?${params}`))
+            const items = payload.data?.items
+            const total = Number(payload.data?.total)
+            if (!Array.isArray(items) || !Number.isInteger(total) || total < 0) {
+              throw new Error('账号列表接口返回格式不正确，预期 data.items 和 data.total')
+            }
+            for (const user of items) addUser(user)
+            loaded += items.length
+            if (loaded >= total) break
+            if (items.length === 0) throw new Error('账号列表分页未加载完整，请点击刷新数据重试')
+          }
+        }
+        addUser(currentUser)
+        // 在提交列表时读取当前选择，避免刷新列表覆盖用户刚切换的账号。
+        const selected = byId('scope').value === 'auto' ? preferences.scope : byId('scope').value
+        const desired = selected === 'self' ? accountValue(currentUser) : selected
+        const fragment = document.createDocumentFragment()
+        const addOption = (value, label) => {
+          const option = document.createElement('option')
+          option.value = value
+          option.textContent = label
+          fragment.appendChild(option)
+        }
+        if (admin) addOption('all', '全站')
+        for (const [value, user] of [...users].sort((a, b) => a[1].username.localeCompare(b[1].username, 'zh-CN', { numeric: true }))) {
+          addOption(value, accountLabel(user))
+        }
+        const valid = (desired === 'all' && admin) || users.has(desired)
+        accountNotice = /^user:/.test(desired) && !valid ? '原先选择的账号已不在列表中，已切换统计范围。' : ''
+        accounts = users
+        byId('scope').replaceChildren(fragment)
+        byId('scope').value = valid ? desired : (admin ? 'all' : accountValue(currentUser))
+        accountsLoaded = true
+        savePreferences()
+      })()
+      try {
+        return await accountsPromise
+      } finally {
+        accountsPromise = null
+        byId('scope').disabled = !accountsLoaded
+      }
+    }
+
+    function scopeLabel(scope) {
+      return scope === 'all' ? '全站' : accountLabel(accounts.get(scope))
+    }
+
+    function compact(value) {
+      if (value >= 1e8) return (value / 1e8).toFixed(2) + ' 亿'
+      if (value >= 1e4) return (value / 1e4).toFixed(2) + ' 万'
+      return number.format(Math.round(value))
+    }
+
+    function dayKey(timestamp) {
+      const parts = dateFormatter.formatToParts(new Date(timestamp * 1000))
+      const map = Object.fromEntries(parts.filter(part => part.type !== 'literal').map(part => [part.type, part.value]))
+      return `${map.year}-${map.month}-${map.day}`
+    }
+
+    function startOfShanghaiDay(timestamp) {
+      return Math.floor((timestamp + SHANGHAI_OFFSET) / DAY_SECONDS) * DAY_SECONDS - SHANGHAI_OFFSET
+    }
+
+    function makeRange(days, period, now = Math.floor(Date.now() / 1000)) {
+      // 不再额外多取一天。滚动区间与官方仪表盘相同；自然日含今天。
+      const start = period === 'rolling'
+        ? now - days * DAY_SECONDS
+        : startOfShanghaiDay(now) - (days - 1) * DAY_SECONDS
+      return { start, end: now, days, period }
+    }
+
+    function aggregate(raw, range) {
+      if (!Array.isArray(raw)) throw new Error('统计接口 data 不是数组，无法汇总 Token')
+      const map = new Map()
+      const models = new Map()
+      for (let timestamp = startOfShanghaiDay(range.start); timestamp <= range.end; timestamp += DAY_SECONDS) {
+        const day = dayKey(timestamp)
+        map.set(day, { day, tokens: 0, requests: 0 })
+      }
+      for (const row of raw) {
+        const timestamp = Number(row?.created_at)
+        if (!Number.isFinite(timestamp) || timestamp <= 0) throw new Error('统计记录缺少有效的 created_at 时间戳')
+        if (timestamp < range.start || timestamp > range.end) continue
+        if (row.token_used == null || !Number.isFinite(Number(row.token_used))) {
+          throw new Error('统计记录缺少有效的 token_used 字段；此字段应为输入 + 输出 Token 数')
+        }
+        const item = map.get(dayKey(timestamp))
+        if (!item) continue
+        const tokens = Number(row.token_used)
+        item.tokens += tokens
+        item.requests += Number(row.count) || 0
+        const model = typeof row.model_name === 'string' ? row.model_name : ''
+        models.set(model, (models.get(model) || 0) + tokens)
+      }
+      return {
+        days: [...map.values()],
+        models: [...models].map(([model, tokens]) => ({ model, tokens }))
+          .sort((a, b) => b.tokens - a.tokens || a.model.localeCompare(b.model)),
+      }
+    }
+
+    function svgElement(name, attributes = {}, content) {
+      const element = document.createElementNS('http://www.w3.org/2000/svg', name)
+      for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value)
+      if (content != null) element.textContent = content
+      return element
+    }
+
+    function drawChart(data, total) {
+      const svg = byId('chart')
+      svg.replaceChildren()
+      svg.setAttribute('aria-label', `每日 Token 使用量，合计 ${number.format(total)} 个 Token；精确值见下方明细表`)
+      const width = Math.min(1000, Math.max(320, svg.clientWidth)), height = 360
+      svg.setAttribute('viewBox', `0 0 ${width} ${height}`)
+      const padding = { top: 20, right: 20, bottom: 50, left: 86 }
+      const innerWidth = width - padding.left - padding.right
+      const innerHeight = height - padding.top - padding.bottom
+      const max = Math.max(Math.ceil(Math.max(...data.map(item => item.tokens), 0) / 5) * 5, 5)
+      for (let i = 0; i <= 5; i++) {
+        const y = padding.top + innerHeight * (1 - i / 5)
+        svg.appendChild(svgElement('line', { x1: padding.left, x2: width - padding.right, y1: y, y2: y, class: 'grid-line' }))
+        svg.appendChild(svgElement('text', { x: padding.left - 10, y: y + 4, 'text-anchor': 'end', class: 'axis-text' }, compact(max * i / 5)))
+      }
+      const slotWidth = innerWidth / data.length
+      const barWidth = slotWidth * .65
+      const maxLabels = width < 600 ? 5 : 14
+      const labelStep = Math.ceil(data.length / (width < 600 ? 5 : 10))
+      data.forEach((item, index) => {
+        const barHeight = innerHeight * item.tokens / max
+        const x = padding.left + index * slotWidth + (slotWidth - barWidth) / 2
+        const rect = svgElement('rect', { x, y: padding.top + innerHeight - barHeight, width: barWidth, height: barHeight, rx: 3, class: 'bar' })
+        rect.appendChild(svgElement('title', {}, `${item.day}\n${number.format(item.tokens)} Token\n${number.format(item.requests)} 次请求`))
+        svg.appendChild(rect)
+        if (data.length <= maxLabels || index === 0 || index === data.length - 1 || (index % labelStep === 0 && data.length - 1 - index >= labelStep)) {
+          svg.appendChild(svgElement('text', { x: padding.left + (index + .5) * slotWidth, y: height - 20, 'text-anchor': 'middle', class: 'axis-text' }, item.day.slice(5)))
+        }
+      })
+    }
+
+    function setMetric(id, value) {
+      byId(id).textContent = compact(value)
+      byId(id).title = `${number.format(value)} Token`
+    }
+
+    function setModelMessage(message) {
+      const tr = document.createElement('tr')
+      const td = document.createElement('td')
+      td.colSpan = 3
+      td.className = 'model-message'
+      td.textContent = message
+      tr.appendChild(td)
+      byId('model-rows').replaceChildren(tr)
+    }
+
+    function renderModels(models, total, range, scope) {
+      byId('model-count').textContent = `${number.format(models.length)} 个模型`
+      byId('model-note').textContent = `${scopeLabel(scope)} · 最近 ${range.days} 天 · 按 Token 数从高到低排列。占比 = 模型 Token 数 ÷ 所选区间总 Token 数，百分比四舍五入可能导致合计不等于 100%。`
+      if (!models.length) {
+        setModelMessage('此区间暂无模型用量')
+        return
+      }
+      const fragment = document.createDocumentFragment()
+      for (const item of models) {
+        const model = item.model || '未知模型（未返回 Model ID）'
+        const share = total > 0 ? item.tokens / total * 100 : 0
+        const tr = document.createElement('tr')
+        const nameCell = document.createElement('td')
+        nameCell.className = 'model-name'
+        nameCell.textContent = model
+        const tokenCell = document.createElement('td')
+        tokenCell.className = 'model-tokens'
+        tokenCell.textContent = number.format(item.tokens)
+        tokenCell.title = compact(item.tokens) + ' Token'
+        const shareCell = document.createElement('td')
+        shareCell.className = 'model-share'
+        const percent = document.createElement('span')
+        percent.className = 'model-percent'
+        percent.textContent = share > 0 && share < .01 ? '<0.01%' : share.toFixed(2) + '%'
+        const track = document.createElement('div')
+        track.className = 'share-track'
+        track.setAttribute('role', 'meter')
+        track.setAttribute('aria-label', `${model} 的 Token 占比`)
+        track.setAttribute('aria-valuemin', '0')
+        track.setAttribute('aria-valuemax', '100')
+        track.setAttribute('aria-valuenow', String(share))
+        track.setAttribute('aria-valuetext', percent.textContent)
+        const fill = document.createElement('div')
+        fill.className = 'share-fill'
+        fill.style.width = `${share}%`
+        track.appendChild(fill)
+        shareCell.append(percent, track)
+        tr.append(nameCell, tokenCell, shareCell)
+        fragment.appendChild(tr)
+      }
+      byId('model-rows').replaceChildren(fragment)
+    }
+
+    function render({ days: data, models }, range, scope) {
+      const total = data.reduce((sum, item) => sum + item.tokens, 0)
+      const requests = data.reduce((sum, item) => sum + item.requests, 0)
+      const today = data.find(item => item.day === dayKey(range.end))?.tokens ?? 0
+      const average = Math.round(total / range.days)
+      setMetric('today', today)
+      setMetric('week', total)
+      setMetric('average', average)
+      byId('period-label').textContent = `最近 ${range.days} 天 Token`
+      byId('period-detail').textContent = `${scopeLabel(scope)} · ${range.period === 'rolling' ? `${range.days * 24} 小时` : `${range.days} 个自然日（含今天）`}`
+      byId('average-detail').textContent = `区间总量 ÷ ${range.days} 天${range.period === 'calendar' ? '（今天尚未结束）' : ''}`
+      byId('total').textContent = `总计 ${compact(total)}`
+      byId('total').title = `${number.format(total)} Token`
+      byId('requests-total').textContent = `${number.format(requests)} 次请求`
+      const span = `${timeFormatter.format(new Date(range.start * 1000))} — ${timeFormatter.format(new Date(range.end * 1000))}`
+      byId('chart-note').textContent = `${span}。单位：Token（输入 + 输出），1 万 = 10,000，1 亿 = 100,000,000。${range.period === 'rolling' ? '滚动区间首尾日期可能不是完整一天。' : '今天为截至当前的用量。'}`
+      lastChart = { data, total }
+      drawChart(data, total)
+      renderModels(models, total, range, scope)
+      const fragment = document.createDocumentFragment()
+      for (const item of [...data].reverse()) {
+        const tr = document.createElement('tr')
+        for (const content of [item.day, number.format(item.tokens), number.format(item.requests)]) {
+          const td = document.createElement('td')
+          td.textContent = content
+          tr.appendChild(td)
+        }
+        fragment.appendChild(tr)
+      }
+      byId('rows').replaceChildren(fragment)
+      byId('status').textContent = `${accountNotice}${scopeLabel(scope)}用量 · 更新于 ${timeFormatter.format(new Date())}${total === 0 ? ' · 此区间暂无 Token 用量' : ''}`
+    }
+
+    function clearDisplay() {
+      lastChart = null
+      for (const id of ['today', 'week', 'average']) { byId(id).textContent = '—'; byId(id).removeAttribute('title') }
+      byId('total').textContent = '总计 —'
+      byId('total').removeAttribute('title')
+      byId('requests-total').textContent = '— 次请求'
+      byId('chart').replaceChildren()
+      byId('chart').setAttribute('aria-label', '用量数据尚未加载')
+      byId('rows').replaceChildren()
+      byId('model-count').textContent = '— 个模型'
+      byId('model-note').textContent = '正在加载所选账号和时间区间的模型用量…'
+      setModelMessage('正在加载…')
+    }
+
+    async function load({ refreshAccounts = false } = {}) {
+      const sequence = ++loadSequence
+      activeController?.abort()
+      const controller = new AbortController()
+      activeController = controller
+      const days = Number(byId('range').value)
+      const period = byId('period').value
+      byId('error').textContent = ''
+      byId('status').textContent = '正在加载…'
+      byId('refresh').disabled = true
+      byId('refresh').setAttribute('aria-busy', 'true')
+      byId('refresh-label').textContent = '加载中…'
+      clearDisplay()
+      try {
+        if (location.protocol === 'file:') throw new Error('请把此 HTML 部署在 New API 同一域名下，并登录后打开；本地文件无法访问同源登录 Cookie')
+        await identifyUser()
+        if (sequence !== loadSequence) return
+        await loadAccounts(refreshAccounts)
+        if (sequence !== loadSequence) return
+        const scope = byId('scope').value
+        const range = makeRange(days, period)
+        const params = new URLSearchParams({ start_timestamp: range.start, end_timestamp: range.end, default_time: 'hour' })
+        const admin = Number(currentUser.role) >= 10
+        if (scope !== 'all') {
+          const user = accounts.get(scope)
+          if (!user) throw new Error('选择的账号不存在，请刷新账号列表后重试')
+          // 管理员接口用用户名精确筛选；URLSearchParams 负责编码特殊字符。
+          if (admin) params.set('username', user.username)
+        }
+        const endpoint = admin ? '/api/data/' : '/api/data/self'
+        const response = await apiFetch(`${endpoint}?${params}`, { signal: controller.signal })
+        const payload = await readPayload(response)
+        if (sequence !== loadSequence) return
+        render(aggregate(payload.data ?? [], range), range, scope)
+      } catch (error) {
+        if (sequence !== loadSequence || error.name === 'AbortError') return
+        byId('error').textContent = `加载失败：${error.message}`
+        byId('status').textContent = '数据未加载成功，可以点击“刷新数据”重试。'
+        byId('model-note').textContent = '模型用量未加载成功，请刷新数据重试。'
+        setModelMessage('模型用量未加载成功')
+      } finally {
+        if (sequence === loadSequence) {
+          byId('refresh').disabled = false
+          byId('refresh').setAttribute('aria-busy', 'false')
+          byId('refresh-label').textContent = '刷新数据'
+        }
+      }
+    }
+
+    for (const id of ['range', 'period', 'scope']) {
+      byId(id).addEventListener('change', () => { accountNotice = ''; savePreferences(); load() })
+    }
+    byId('refresh').addEventListener('click', () => load({ refreshAccounts: true }))
+    window.addEventListener('resize', () => {
+      if (lastChart) drawChart(lastChart.data, lastChart.total)
+    })
+    load()
+  </script>
+</body>
+</html>

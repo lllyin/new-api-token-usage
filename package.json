@@ -1,0 +1,12 @@
+{
+  "name": "new-api-token-usage",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Single-file New API token usage dashboard",
+  "scripts": {
+    "test": "node tests/verify.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

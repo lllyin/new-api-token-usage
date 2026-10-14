@@ -60,6 +60,8 @@
     .share-track { height: 6px; border-radius: 6px; background: #292e38; margin-top: 8px; overflow: hidden; }
     .share-fill { height: 100%; border-radius: inherit; background: #808bff; }
     .model-message { text-align: center !important; color: #9297a1; white-space: normal; }
+    [hidden] { display: none !important; }
+    #model-toggle { display: flex; margin: 16px auto 0; min-height: 40px; padding: 8px 20px; color: #bac1ff; font-size: 14px; }
     footer { color: #9297a1; font-size: 13px; line-height: 1.8; }
     @media (max-width: 1100px) { header { flex-direction: column; } .filters { justify-content: flex-start; } }
     @media (max-width: 600px) { main { padding: 20px 16px; } header { gap: 20px; margin-bottom: 22px; } .filters { width: 100%; gap: 12px 10px; } .filter { flex: 1 1 calc(50% - 10px); } .filter select { width: 100%; } #refresh { flex: 1 1 calc(50% - 10px); } .cards { grid-template-columns: 1fr; gap: 12px; } .card { padding: 22px; } .panel { padding: 22px 16px; } h2 { font-size: 19px; } #total { font-size: 17px; } th { font-size: 12px; } td { font-size: 14px; } th, td { padding: 14px 4px; } }
@@ -118,10 +120,11 @@
       <div class="panel-head"><h2 id="models-heading">模型 Token 占比</h2><span id="model-count" class="muted">— 个模型</span></div>
       <p id="model-note" class="chart-note">按所选账号和时间区间统计，占比 = 模型 Token 数 ÷ 区间总 Token 数。</p>
       <div class="table-wrap"><table class="model-table"><thead><tr><th scope="col">Model ID</th><th scope="col">Token 数</th><th scope="col">占总量</th></tr></thead><tbody id="model-rows"><tr><td colspan="3" class="model-message">正在加载…</td></tr></tbody></table></div>
+      <button id="model-toggle" type="button" aria-controls="model-rows" aria-expanded="false" hidden></button>
     </section>
     <section class="panel" aria-labelledby="table-heading">
       <div class="panel-head"><h2 id="table-heading">每日明细</h2><span id="requests-total" class="muted">— 次请求</span></div>
-      <div class="table-wrap"><table><thead><tr><th scope="col">日期（上海时间）</th><th scope="col">Token 数（精确值）</th><th scope="col">请求数</th></tr></thead><tbody id="rows"><tr><td colspan="3">正在加载…</td></tr></tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th scope="col">日期（上海时间）</th><th scope="col">Token 数</th><th scope="col">请求数</th></tr></thead><tbody id="rows"><tr><td colspan="3">正在加载…</td></tr></tbody></table></div>
     </section>
     <footer>Token 统计与 New API 的输入 + 输出口径一致；缓存命中 Token 不会在此额外重复累加。数据更新速度取决于 New API 的统计入库间隔。筛选偏好会保存在当前浏览器。</footer>
   </main>
@@ -441,6 +444,8 @@
     }
 
     function setModelMessage(message) {
+      byId('model-toggle').hidden = true
+      byId('model-toggle').setAttribute('aria-expanded', 'false')
       const tr = document.createElement('tr')
       const td = document.createElement('td')
       td.colSpan = 3
@@ -452,16 +457,30 @@
 
     function renderModels(models, total, range, scope) {
       byId('model-count').textContent = `${number.format(models.length)} 个模型`
-      byId('model-note').textContent = `${scopeLabel(scope)} · 最近 ${range.days} 天 · 按 Token 数从高到低排列。占比 = 模型 Token 数 ÷ 所选区间总 Token 数，百分比四舍五入可能导致合计不等于 100%。`
+      byId('model-note').textContent = `${scopeLabel(scope)} · 最近 ${range.days} 天 · 按 Token 数从高到低排列。默认展示累计覆盖至少 80% Token 的模型；占比 = 模型 Token 数 ÷ 所选区间总 Token 数，百分比四舍五入可能导致合计不等于 100%。`
       if (!models.length) {
         setModelMessage('此区间暂无模型用量')
         return
       }
+      let visibleCount = models.length
+      if (total > 0) {
+        let visibleTokens = 0
+        visibleCount = 0
+        for (const item of models) {
+          visibleTokens += item.tokens
+          visibleCount++
+          if (visibleTokens >= total * .8) break
+        }
+      }
       const fragment = document.createDocumentFragment()
-      for (const item of models) {
+      for (const [index, item] of models.entries()) {
         const model = item.model || '未知模型（未返回 Model ID）'
         const share = total > 0 ? item.tokens / total * 100 : 0
         const tr = document.createElement('tr')
+        if (index >= visibleCount) {
+          tr.dataset.extra = ''
+          tr.hidden = true
+        }
         const nameCell = document.createElement('td')
         nameCell.className = 'model-name'
         nameCell.textContent = model
@@ -491,6 +510,11 @@
         fragment.appendChild(tr)
       }
       byId('model-rows').replaceChildren(fragment)
+      const toggle = byId('model-toggle')
+      toggle.hidden = visibleCount === models.length
+      toggle.dataset.remaining = String(models.length - visibleCount)
+      toggle.setAttribute('aria-expanded', 'false')
+      toggle.textContent = `展开更多（其余 ${models.length - visibleCount} 个模型）`
     }
 
     function render({ days: data, models }, range, scope) {
@@ -515,9 +539,10 @@
       const fragment = document.createDocumentFragment()
       for (const item of [...data].reverse()) {
         const tr = document.createElement('tr')
-        for (const content of [item.day, number.format(item.tokens), number.format(item.requests)]) {
+        for (const [index, content] of [item.day, compact(item.tokens), number.format(item.requests)].entries()) {
           const td = document.createElement('td')
           td.textContent = content
+          if (index === 1) td.title = `${number.format(item.tokens)} Token`
           tr.appendChild(td)
         }
         fragment.appendChild(tr)
@@ -593,6 +618,13 @@
       byId(id).addEventListener('change', () => { accountNotice = ''; savePreferences(); load() })
     }
     byId('refresh').addEventListener('click', () => load({ refreshAccounts: true }))
+    byId('model-toggle').addEventListener('click', () => {
+      const toggle = byId('model-toggle')
+      const expanded = toggle.getAttribute('aria-expanded') !== 'true'
+      for (const row of byId('model-rows').querySelectorAll('tr[data-extra]')) row.hidden = !expanded
+      toggle.setAttribute('aria-expanded', String(expanded))
+      toggle.textContent = expanded ? '收起模型' : `展开更多（其余 ${toggle.dataset.remaining} 个模型）`
+    })
     window.addEventListener('resize', () => {
       if (lastChart) drawChart(lastChart.data, lastChart.total)
     })
